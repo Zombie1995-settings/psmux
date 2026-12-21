@@ -42,6 +42,7 @@ pub const SUPPORTED: &[&str] = &[
     "new-pane", "newp",
     // round 21: the dispatcher had their arms (copied), but a line on a
     // session's listener (a script, a hook, a sourced file) was refused here
+    "pane-action",
     "resize-pane", "resizep",
     "display-panes", "displayp",
     "clock-mode",

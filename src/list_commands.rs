@@ -68,6 +68,7 @@ pub static COMMAND_TABLE: &[(&str, &str, &str)] = &[
     ("refresh-client", "refresh", "[-cDlLRSU] [-A pane:state] [-B name:what:format] [-C XxY] [-f flags] [-r pane:report] [-t target-client] [adjustment]"),
     ("rename-session", "rename", "[-t target-session] new-name"),
     ("rename-window", "renamew", "[-t target-window] new-name"),
+    ("pane-action", "", "action"),
     ("resize-pane", "resizep", "[-MTZ] [-D lines] [-L columns] [-R columns] [-U lines] [-x width] [-y height] [-t target-pane]"),
     ("resize-window", "resizew", "[-aADLRU] [-x width] [-y height] [-t target-window] [adjustment]"),
     ("respawn-pane", "respawnp", "[-Ek] [-c start-directory] [-e environment] [-t target-pane] [shell-command [argument ...]]"),

@@ -3856,6 +3856,11 @@ fn execute_unaliased_command(app: &mut AppState, cmd: &str) -> io::Result<()> {
             let session_name = if app.session_name.is_empty() { "1".to_string() } else { app.session_name.clone() };
             crate::popup::open_display_popup(app, req, area, false, &session_name);
         }
+        "pane-action" => {
+            if let Some(action) = parts.get(1) {
+                crate::pane_action::run(app, action);
+            }
+        }
         "resize-pane" | "resizep" => {
             if parts.iter().any(|p| *p == "-Z") {
                 toggle_zoom(app);

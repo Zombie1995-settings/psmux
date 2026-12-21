@@ -2370,6 +2370,7 @@ pub struct AppState {
     /// The exit status of the open popup's command, once it has exited.
     pub popup_exit: Option<u32>,
     pub created_at: jiff::ZonedDateTime,
+    pub pane_actions: std::collections::HashMap<usize, crate::pane_action::State>,
     pub next_win_id: usize,
     pub next_pane_id: usize,
     /// Pane ids already auto-healed once by `@heal-crashed-panes`. A pane is
@@ -3815,6 +3816,7 @@ impl AppState {
         }
         let live_ids: std::collections::HashSet<usize> =
             self.windows.iter().map(|window| window.id).collect();
+        self.pane_actions.retain(|id, _| live_ids.contains(id));
         self.manual_window_sizes
             .retain(|window_id, _| live_ids.contains(window_id));
     }
@@ -3933,6 +3935,7 @@ impl AppState {
             popup_serial: 0,
             popup_exit: None,
             created_at: crate::strftime::now(),
+            pane_actions: Default::default(),
             next_win_id: 1,
             next_pane_id: 1,
             healed_pane_ids: std::collections::HashSet::new(),
@@ -4703,6 +4706,7 @@ pub enum CtrlReq {
     /// swap-pane -t <token>: swap the active pane with the pane at a layout
     /// position token (e.g. `{top-right}`).  Layout-independent.
     SwapPanePosition(String),
+    PaneAction(String),
     ResizePane(String, u16),
     SetBuffer(String),
     /// Set a named buffer: (name, content). It replaces any buffer of that

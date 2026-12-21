@@ -40,6 +40,7 @@ mod input;
 mod extended_keys;
 mod layout;
 mod window_ops;
+mod pane_action;
 mod util;
 mod format;
 mod strftime;
@@ -2067,7 +2068,7 @@ fn run_main_with(argv: Vec<String>, alias_expanded: bool) -> io::Result<()> {
         | "rename-window" | "renamew" | "kill-pane" | "killp"
         | "clear-history" | "clearhist" | "list-panes" | "lsp"
         | "respawn-pane" | "respawnp" | "pipe-pane" | "pipep"
-        | "resize-pane" | "resizep" | "display-message" | "display"
+        | "pane-action" | "resize-pane" | "resizep" | "display-message" | "display"
         // Issue #554: select-pane/select-window were left off this list, so
         // any ':'-bearing target (the fully-qualified form scripts use)
         // skipped validation entirely and exited 0 on a miss. Their older
@@ -4709,6 +4710,12 @@ fn run_main_with(argv: Vec<String>, alias_expanded: bool) -> io::Result<()> {
                 if let Some(msg) = resp.strip_prefix("ERROR: ") {
                     eprintln!("psmux: {}", msg.trim_end());
                     std::process::exit(1);
+                }
+                return Ok(());
+            }
+            "pane-action" => {
+                if let Some(action) = cmd_args.get(1) {
+                    send_control(format!("pane-action {}\n", action))?;
                 }
                 return Ok(());
             }

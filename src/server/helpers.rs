@@ -1910,6 +1910,7 @@ pub(crate) const TMUX_COMMANDS: &[&str] = &[
     "new-window (neww)",
     "next-layout (nextl)",
     "next-window (next)",
+    "pane-action",
     "paste-buffer (pasteb)",
     "pipe-pane (pipep)",
     "previous-layout (prevl)",

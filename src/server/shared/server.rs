@@ -1933,6 +1933,7 @@ fn upkeep(app: &mut AppState, lp: &mut SessionLoop, pty_system: &dyn portable_pt
             lp.state_dirty = true;
             lp.meta_dirty = true;
             crate::commands::fire_hooks(app, "pane-died");
+            crate::pane_action::on_event(app, "pane-exited");
             crate::commands::fire_hooks(app, "pane-exited");
         }
         control::sync_window_changes(app);

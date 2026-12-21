@@ -79,6 +79,54 @@ scoop install psmux
 choco install psmux
 ```
 
+#### Replace the Chocolatey binaries with a local Windows build
+
+Run `cargo build --release -p psmux --bins` from the repository root.
+Save your work and close the psmux clients and servers before a manual replacement.
+Open PowerShell as administrator in the repository root.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$tools = 'C:\ProgramData\chocolatey\lib\psmux\tools'
+$backup = New-Item -ItemType Directory -Path "$tools\backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$names = 'psmux.exe', 'tmux.exe', 'pmux.exe'
+foreach ($name in $names) { Copy-Item "$tools\$name" $backup.FullName }
+foreach ($name in $names) { Copy-Item "target\release\$name" $tools -Force }
+```
+
+Keep the Chocolatey launchers in `C:\ProgramData\chocolatey\bin`.
+They now start the local build for all users. Existing servers keep the old code until they exit.
+To restore the original files, close the clients and servers. Copy the three files
+from the backup directory back into `tools`. A Chocolatey upgrade can replace the local build.
+
+#### Native pane actions in this fork
+
+The server runs `pane-action` directly. No external resize program is required.
+Merge [the psmux bindings](examples/pane-action.conf) into `~/.psmux.conf`.
+For Alacritty on Windows, merge [the keyboard entries](examples/pane-action.alacritty.toml)
+into the existing bindings. Replace duplicate entries. Remove the old helper hooks.
+Start a new server to use the updated executable. Save your work before you exit an old server.
+
+| Keys | Command | Result |
+| --- | --- | --- |
+| Ctrl+Alt+Shift+Left | `pane-action shrink` | Move each available divider toward the active pane. |
+| Ctrl+Alt+Shift+Right | `pane-action grow` | Move each available divider away from the active pane. |
+| Ctrl+K then Ctrl+T | `pane-action toggle-maximize` | Maximize the active pane. Repeat to equalize the splits. |
+| Ctrl+J | `pane-action toggle-terminal` | Show or hide the full-width bottom group. |
+| Ctrl+Shift+W | `kill-pane` | Close the active pane. |
+| Ctrl+Alt+Shift+Comma or Period | `select-pane -Z -t -` or `select-pane -Z -t +` | Select the previous or next pane. |
+
+Each step uses 5% of the window width and 3% of its height.
+A pane can shrink to 20 columns and 10 rows. A smaller pane keeps its current size as the limit.
+Use `pane-action reset` to equalize the splits and leave maximize mode.
+The server skips pane actions in zoomed windows and when a floating pane has focus.
+
+Ctrl+J uses the last group in a vertical root split. If there is no such group,
+it creates a full-width pane in the lower third of the window.
+When you hide the group, the server moves it to a temporary window in the same session.
+Press Ctrl+J in the original window to restore the group and its focused pane.
+The group stays alive while hidden. Closing its temporary window ends those panes.
+
 ### From GitHub Releases
 
 Download the latest `.zip` from [GitHub Releases](https://github.com/psmux/psmux/releases) and add to your PATH.

@@ -85,6 +85,7 @@ const ARGS_TEMPLATES: &[(&str, &str, &str)] = &[
     ("refresh-client",        "refresh",    "A:B:cC:Df:r:F:lLRSt:U"),
     ("rename-session",        "rename",     "t:"),
     ("rename-window",         "renamew",    "t:"),
+    ("pane-action", "", ""),
     ("resize-pane",           "resizep",    "D::L::MR::Tt:U::x:y:Z"),
     ("resize-window",         "resizew",    "aADLRt:Ux:y:"),
     ("respawn-pane",          "respawnp",   "c:e:Ekt:"),

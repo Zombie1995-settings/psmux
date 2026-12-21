@@ -5258,6 +5258,11 @@ match cmd {
             let _ = tx.send(CtrlReq::SwapPane(dir.to_string()));
         }
     }
+    "pane-action" => {
+        if let Some(action) = args.first() {
+            let _ = tx.send(CtrlReq::PaneAction(action.to_string()));
+        }
+    }
     "resize-pane" | "resizep" => {
         // Check for zoom toggle first (issue #35)
         if args.iter().any(|a| *a == "-Z") {
@@ -9196,6 +9201,13 @@ fn dispatch_control_command(
         }
         "next-layout" | "nextl" => {
             let _ = tx.send(CtrlReq::NextLayout);
+            let _ = resp_tx.send(String::new());
+            true
+        }
+        "pane-action" => {
+            if let Some(action) = args.first() {
+                let _ = tx.send(CtrlReq::PaneAction(action.to_string()));
+            }
             let _ = resp_tx.send(String::new());
             true
         }

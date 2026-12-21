@@ -3310,6 +3310,11 @@ fn dispatch_request(
                     }
                 }
                 // copied from server/mod.rs run_server (line 5647 at 86a78100)
+                CtrlReq::PaneAction(action) => {
+                    crate::pane_action::run(&mut app, &action);
+                    state_dirty = true;
+                    meta_dirty = true;
+                }
                 CtrlReq::ResizePane(dir, amount) => {
                     // A focused floating pane resizes itself (and its PTY) instead
                     // of the tiled layout.
@@ -4761,6 +4766,7 @@ fn dispatch_request(
             crate::commands::run_hook_commands(&mut app, &cmds);
         }
         if let Some(event) = hook_event {
+            crate::pane_action::on_event(&mut app, event);
             let cmds: Vec<String> = app.hooks.get(event).cloned().unwrap_or_default();
             crate::commands::run_hook_commands(&mut app, &cmds);
         }

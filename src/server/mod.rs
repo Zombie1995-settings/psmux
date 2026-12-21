@@ -6627,6 +6627,11 @@ pub fn run_server(session_name: String, socket_name: Option<String>, initial_com
                         app.status_message = Some((format!("swap-pane: can't find pane: {}", token), std::time::Instant::now(), None));
                     }
                 }
+                CtrlReq::PaneAction(action) => {
+                    crate::pane_action::run(&mut app, &action);
+                    state_dirty = true;
+                    meta_dirty = true;
+                }
                 CtrlReq::ResizePane(dir, amount) => {
                     // A focused floating pane resizes itself (and its PTY) instead
                     // of the tiled layout.
@@ -9434,6 +9439,7 @@ pub fn run_server(session_name: String, socket_name: Option<String>, initial_com
             }
             // Fire any hooks registered for the event that just occurred
             if let Some(event) = hook_event {
+                crate::pane_action::on_event(&mut app, event);
                 if crate::commands::hook_debug_enabled() {
                     crate::commands::hook_debug_trace(&format!("{} req={}", event, _req_tag));
                 }
@@ -10003,6 +10009,7 @@ pub fn run_server(session_name: String, socket_name: Option<String>, initial_com
                 state_dirty = true;
                 meta_dirty = true;
                 crate::commands::fire_hooks(&mut app, "pane-died");
+                crate::pane_action::on_event(&mut app, "pane-exited");
                 crate::commands::fire_hooks(&mut app, "pane-exited");
             }
             // Windows a pane exit removed, and any the hooks above made or

@@ -1,0 +1,11 @@
+[keyboard]
+bindings = [
+    { key = "Left", mods = "Control|Alt|Shift", chars = "\u001b[1;8D" },
+    { key = "Right", mods = "Control|Alt|Shift", chars = "\u001b[1;8C" },
+    { key = 17, mods = "Control|Shift", chars = "\u001b[24;8~" },
+    { key = 51, mods = "Control|Shift|Alt", chars = "\u001b[5;8~" },
+    { key = 52, mods = "Control|Shift|Alt", chars = "\u001b[6;8~" },
+    { key = 20, mods = "Control", mode = "~Vi|~Search", chars = "\u0014" }, # T
+    { key = 36, mods = "Control", mode = "~Vi|~Search", chars = "\u001b[23;8~" }, # J
+    { key = 37, mods = "Control", mode = "~Vi|~Search", chars = "\u000b" }, # K
+]
