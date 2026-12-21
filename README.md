@@ -133,7 +133,7 @@ The broot binding uses the local build in `E:\Programs\Terminal\broot-bin`.
 Run `Build-TerminalBroot.ps1` from the parent Terminal repository to build it.
 Set `@broot-command` to the executable path if your installation differs.
 The first press opens broot in the active directory at 25% of the window width.
-Press again to move the running pane to a temporary window in this session.
+Press again to hide the running pane. It stays out of the window list.
 Press the same keys in the original window to restore the pane and its selection.
 The server saves the width in columns when you hide the pane.
 Each window has its own width. A smaller window can limit the restored width.

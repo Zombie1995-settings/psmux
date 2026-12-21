@@ -7,7 +7,7 @@ pub struct State {
     maximized: bool,
     height: Option<u16>,
     hidden: Option<usize>,
-    sidebar: Option<usize>,
+    sidebar: Option<Box<PaneNode>>,
     width: Option<u16>,
     last_focus: Option<usize>,
     group: Vec<usize>,
@@ -325,17 +325,27 @@ fn restore_window(app: &mut AppState, pos: usize, kind: LayoutKind, size: Option
         app.active_idx -= 1;
     }
     let win = &mut app.windows[app.active_idx];
+    win.pane_mru.extend(parked.pane_mru);
+    restore_split(win, kind, parked.root, parked.active_path, size);
+}
+
+fn restore_split(
+    win: &mut Window,
+    kind: LayoutKind,
+    node: PaneNode,
+    active: Vec<usize>,
+    size: Option<u16>,
+) {
     let mut path = tree::split_full_tmux(
         &mut win.root,
         win.area,
         kind,
-        parked.root,
+        node,
         size.map(|cells| (cells, false)),
         false,
     );
-    path.extend(parked.active_path);
+    path.extend(active);
     win.active_path = path;
-    win.pane_mru.extend(parked.pane_mru);
     if let Some(pid) = tree::get_active_pane_id(&win.root, &win.active_path) {
         tree::touch_mru(&mut win.pane_mru, pid);
     }
@@ -343,18 +353,17 @@ fn restore_window(app: &mut AppState, pos: usize, kind: LayoutKind, size: Option
 
 fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
     let wi = app.active_idx;
-    let win = &app.windows[wi];
-    if let Some(pos) = state
-        .sidebar
-        .and_then(|id| app.windows.iter().position(|w| w.id == id))
-    {
-        restore_window(app, pos, LayoutKind::Horizontal, state.width);
-        if !app.windows.iter().any(|w| Some(w.id) == state.sidebar) {
-            state.sidebar = None;
-        }
+    if let Some(node) = state.sidebar.take() {
+        restore_split(
+            &mut app.windows[wi],
+            LayoutKind::Horizontal,
+            *node,
+            vec![],
+            state.width,
+        );
         return Ok(());
     }
-    state.sidebar = None;
+    let win = &app.windows[wi];
     let area = tree::tiled_area(win.area);
     let browser = tree::pane_paths(&win.root)
         .into_iter()
@@ -368,21 +377,42 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
             }
             let rect = tree::node_rect(&win.root, area, &path)?;
             let id = tree::get_active_pane_id(&win.root, &path)?;
-            Some((rect.right(), id, rect.width))
+            Some((rect.right(), id, rect.width, path))
         })
         .max();
-    if let Some((_, pane, width)) = browser {
+    if let Some((_, pane, width, path)) = browser {
         if matches!(win.root, PaneNode::Leaf(_)) {
             return Ok(());
         }
-        let req = crate::window_ops::BreakPaneRequest {
-            src: Some(format!("%{pane}")),
-            detach: true,
-            name: Some(format!("broot-sidebar-{}", win.id)),
-            ..Default::default()
+        // Keep the running pane outside the window list.
+        let win = &mut app.windows[wi];
+        let focus = tree::get_active_pane_id(&win.root, &win.active_path);
+        tree::normalize_window_sizes(win);
+        let root = std::mem::replace(
+            &mut win.root,
+            PaneNode::Split {
+                kind: LayoutKind::Horizontal,
+                sizes: vec![],
+                children: vec![],
+            },
+        );
+        let (remaining, extracted) = tree::extract_node(root, &path);
+        let Some(root) = remaining else {
+            if let Some(node) = extracted {
+                win.root = node;
+                win.active_path.clear();
+            }
+            return Ok(());
         };
-        let parked = crate::window_ops::break_pane(app, &req)?;
-        state.sidebar = Some(app.windows[parked.win_pos].id);
+        win.root = root;
+        let Some(node) = extracted else {
+            return Err("Cannot detach broot".into());
+        };
+        state.sidebar = Some(Box::new(node));
+        tree::remove_from_mru(&mut win.pane_mru, pane);
+        win.active_path = focus
+            .and_then(|id| tree::find_path_by_id(&win.root, id))
+            .unwrap_or_else(|| tree::first_leaf_path(&win.root));
         state.width = Some(width);
         return Ok(());
     }
