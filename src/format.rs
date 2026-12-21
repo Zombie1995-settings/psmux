@@ -1674,6 +1674,7 @@ fn no_session_var(var: &str) -> bool {
 }
 
 fn expand_var_inner(var: &str, app: &AppState, win_idx: usize) -> String {
+    if var == "psmux_toggle_broot" { return "1".to_string(); }
     // With no session at all nothing session scoped resolves, and tmux's
     // server_sessions counts 0.
     if sessionless() {

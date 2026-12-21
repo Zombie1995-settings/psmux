@@ -7,6 +7,8 @@ pub struct State {
     maximized: bool,
     height: Option<u16>,
     hidden: Option<usize>,
+    sidebar: Option<usize>,
+    width: Option<u16>,
     last_focus: Option<usize>,
     group: Vec<usize>,
 }
@@ -301,7 +303,112 @@ fn restore_height(win: &mut Window, height: u16) {
     }
 }
 
-// Move the complete bottom subtree. Keep its PTYs alive in a detached window.
+// Both toggles restore the running PTYs in a full-width or full-height split.
+fn restore_window(app: &mut AppState, pos: usize, kind: LayoutKind, size: Option<u16>) {
+    let wi = app.active_idx;
+    let parked = &app.windows[pos];
+    if pos == wi
+        || !parked.floating.is_empty()
+        || parked.zoom_saved.is_some()
+        || parked.linked_from.is_some()
+    {
+        app.status_message = Some((
+            "Close floating panes and unzoom the parked window first".into(),
+            std::time::Instant::now(),
+            None,
+        ));
+        return;
+    }
+    let parked = app.windows.remove(pos);
+    app.on_window_removed(pos);
+    if pos < wi {
+        app.active_idx -= 1;
+    }
+    let win = &mut app.windows[app.active_idx];
+    let mut path = tree::split_full_tmux(
+        &mut win.root,
+        win.area,
+        kind,
+        parked.root,
+        size.map(|cells| (cells, false)),
+        false,
+    );
+    path.extend(parked.active_path);
+    win.active_path = path;
+    win.pane_mru.extend(parked.pane_mru);
+    if let Some(pid) = tree::get_active_pane_id(&win.root, &win.active_path) {
+        tree::touch_mru(&mut win.pane_mru, pid);
+    }
+}
+
+fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
+    let wi = app.active_idx;
+    let win = &app.windows[wi];
+    if let Some(pos) = state
+        .sidebar
+        .and_then(|id| app.windows.iter().position(|w| w.id == id))
+    {
+        restore_window(app, pos, LayoutKind::Horizontal, state.width);
+        if !app.windows.iter().any(|w| Some(w.id) == state.sidebar) {
+            state.sidebar = None;
+        }
+        return Ok(());
+    }
+    state.sidebar = None;
+    let area = tree::tiled_area(win.area);
+    let browser = tree::pane_paths(&win.root)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(pos, path)| {
+            let command =
+                crate::format::expand_format_for_pane("#{pane_current_command}", app, wi, pos);
+            if !command.eq_ignore_ascii_case("broot") && !command.eq_ignore_ascii_case("broot.exe")
+            {
+                return None;
+            }
+            let rect = tree::node_rect(&win.root, area, &path)?;
+            let id = tree::get_active_pane_id(&win.root, &path)?;
+            Some((rect.right(), id, rect.width))
+        })
+        .max();
+    if let Some((_, pane, width)) = browser {
+        if matches!(win.root, PaneNode::Leaf(_)) {
+            return Ok(());
+        }
+        let req = crate::window_ops::BreakPaneRequest {
+            src: Some(format!("%{pane}")),
+            detach: true,
+            name: Some(format!("broot-sidebar-{}", win.id)),
+            ..Default::default()
+        };
+        let parked = crate::window_ops::break_pane(app, &req)?;
+        state.sidebar = Some(app.windows[parked.win_pos].id);
+        state.width = Some(width);
+        return Ok(());
+    }
+    let command = crate::format::expand_format("#{@broot-command}", app);
+    let cwd = crate::format::expand_format("#{pane_current_path}", app);
+    let placement = crate::pane::SplitPlacement {
+        full: true,
+        size: Some((25, true)),
+        ..Default::default()
+    };
+    crate::pane::split_active_placed(
+        app,
+        LayoutKind::Horizontal,
+        Some(if command.is_empty() {
+            "broot.exe"
+        } else {
+            &command
+        }),
+        None,
+        (!cwd.is_empty()).then_some(cwd.as_str()),
+        &[],
+        placement,
+    )
+    .map_err(|e| e.to_string())
+}
+
 fn toggle(app: &mut AppState, state: &mut State) {
     let wi = app.active_idx;
     let win = &app.windows[wi];
@@ -309,40 +416,10 @@ fn toggle(app: &mut AppState, state: &mut State) {
         .hidden
         .and_then(|id| app.windows.iter().position(|w| w.id == id))
     {
-        let parked = &app.windows[pos];
-        if pos == wi
-            || !parked.floating.is_empty()
-            || parked.zoom_saved.is_some()
-            || parked.linked_from.is_some()
-        {
-            app.status_message = Some((
-                "Close floating panes and unzoom the terminal window first".into(),
-                std::time::Instant::now(),
-                None,
-            ));
-            return;
+        restore_window(app, pos, LayoutKind::Vertical, state.height);
+        if !app.windows.iter().any(|w| Some(w.id) == state.hidden) {
+            state.hidden = None;
         }
-        let parked = app.windows.remove(pos);
-        app.on_window_removed(pos);
-        if pos < wi {
-            app.active_idx -= 1;
-        }
-        let win = &mut app.windows[app.active_idx];
-        let mut path = tree::split_full_tmux(
-            &mut win.root,
-            win.area,
-            LayoutKind::Vertical,
-            parked.root,
-            state.height.map(|h| (h, false)),
-            false,
-        );
-        path.extend(parked.active_path);
-        win.active_path = path;
-        win.pane_mru.extend(parked.pane_mru);
-        if let Some(pid) = tree::get_active_pane_id(&win.root, &win.active_path) {
-            tree::touch_mru(&mut win.pane_mru, pid);
-        }
-        state.hidden = None;
         return;
     }
     state.hidden = None;
@@ -448,7 +525,9 @@ pub fn on_event(app: &mut AppState, event: &str) {
 
 pub fn run(app: &mut AppState, action: &str) {
     match action {
-        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" => update(app, action),
+        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" => {
+            update(app, action)
+        }
         _ => {
             app.status_message = Some((
                 format!("Unknown pane action: {action}"),
@@ -492,6 +571,11 @@ fn update(app: &mut AppState, action: &str) {
                         restore_height(win, h);
                     }
                 }
+            }
+        }
+        "toggle-broot" => {
+            if let Err(message) = toggle_broot(app, &mut state) {
+                app.status_message = Some((message, std::time::Instant::now(), None));
             }
         }
         "toggle-terminal" => {

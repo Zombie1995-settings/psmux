@@ -113,6 +113,7 @@ Start a new server to use the updated executable. Save your work before you exit
 | Ctrl+Alt+Shift+Right | `pane-action grow` | Move each available divider away from the active pane. |
 | Ctrl+K then Ctrl+T | `pane-action toggle-maximize` | Maximize the active pane. Repeat to equalize the splits. |
 | Ctrl+J | `pane-action toggle-terminal` | Show or hide the full-width bottom group. |
+| Ctrl+Shift+E | `pane-action toggle-broot` | Show or hide the broot pane on the right. |
 | Ctrl+Shift+W | `kill-pane` | Close the active pane. |
 | Ctrl+Alt+Shift+Comma or Period | `select-pane -Z -t -` or `select-pane -Z -t +` | Select the previous or next pane. |
 
@@ -125,7 +126,23 @@ Ctrl+J uses the last group in a vertical root split. If there is no such group,
 it creates a full-width pane in the lower third of the window.
 When you hide the group, the server moves it to a temporary window in the same session.
 Press Ctrl+J in the original window to restore the group and its focused pane.
+The server saves the group height in rows for each window.
 The group stays alive while hidden. Closing its temporary window ends those panes.
+
+The broot binding uses the local build in `E:\Programs\Terminal\broot-bin`.
+Run `Build-TerminalBroot.ps1` from the parent Terminal repository to build it.
+Set `@broot-command` to the executable path if your installation differs.
+The first press opens broot in the active directory at 25% of the window width.
+Press again to move the running pane to a temporary window in this session.
+Press the same keys in the original window to restore the pane and its selection.
+The server saves the width in columns when you hide the pane.
+Each window has its own width. A smaller window can limit the restored width.
+The format variable `#{psmux_toggle_broot}` returns `1` on servers with this action.
+The local broot build opens a text file on a single click or Enter.
+It uses a new tab in the leftmost micro pane in the same window.
+If two editors have the same left edge, it uses the upper one.
+If no editor is running, it starts micro on the left with half the window width.
+The click behavior requires the local broot build and its `open_micro` verb.
 
 ### From GitHub Releases
 
