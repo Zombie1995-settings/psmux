@@ -351,21 +351,11 @@ fn restore_split(
     }
 }
 
-fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
+fn browser_pane(app: &AppState) -> Option<(u16, usize, u16, Vec<usize>)> {
     let wi = app.active_idx;
-    if let Some(node) = state.sidebar.take() {
-        restore_split(
-            &mut app.windows[wi],
-            LayoutKind::Horizontal,
-            *node,
-            vec![],
-            state.width,
-        );
-        return Ok(());
-    }
     let win = &app.windows[wi];
     let area = tree::tiled_area(win.area);
-    let browser = tree::pane_paths(&win.root)
+    tree::pane_paths(&win.root)
         .into_iter()
         .enumerate()
         .filter_map(|(pos, path)| {
@@ -379,8 +369,56 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
             let id = tree::get_active_pane_id(&win.root, &path)?;
             Some((rect.right(), id, rect.width, path))
         })
-        .max();
-    if let Some((_, pane, width, path)) = browser {
+        .max()
+}
+
+fn split_equal(app: &mut AppState) -> Result<(), String> {
+    let browser = browser_pane(app).map(|(_, id, _, _)| id);
+    let win = &mut app.windows[app.active_idx];
+    let original = win.active_path.clone();
+    if browser.is_some() && tree::get_active_pane_id(&win.root, &original) == browser {
+        let Some(path) = tree::pane_paths(&win.root).into_iter().find(|p| *p != original) else {
+            return Err("Select a working pane first".into());
+        };
+        win.active_path = path;
+    }
+    if let Err(err) = crate::pane::split_active(app, LayoutKind::Horizontal) {
+        app.windows[app.active_idx].active_path = original;
+        return Err(err.to_string());
+    }
+    let win = &mut app.windows[app.active_idx];
+    let Some((_, parent)) = win.active_path.split_last() else { return Ok(()) };
+    if let Some(PaneNode::Split { kind: LayoutKind::Horizontal, children, sizes }) =
+        tree::node_at_mut(&mut win.root, parent)
+    {
+        for child in children.iter_mut() {
+            if let PaneNode::Leaf(pane) = child {
+                if Some(pane.id) != browser {
+                    pane.pane_options.insert("@equal-width".into(), "on".into());
+                } else {
+                    pane.pane_options.remove("@equal-width");
+                }
+            }
+        }
+        tree::equalize_columns(children, sizes);
+    }
+    Ok(())
+}
+
+fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
+    let wi = app.active_idx;
+    if let Some(node) = state.sidebar.take() {
+        restore_split(
+            &mut app.windows[wi],
+            LayoutKind::Horizontal,
+            *node,
+            vec![],
+            state.width,
+        );
+        return Ok(());
+    }
+    if let Some((_, pane, width, path)) = browser_pane(app) {
+        let win = &app.windows[wi];
         if matches!(win.root, PaneNode::Leaf(_)) {
             return Ok(());
         }
@@ -555,7 +593,7 @@ pub fn on_event(app: &mut AppState, event: &str) {
 
 pub fn run(app: &mut AppState, action: &str) {
     match action {
-        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" => {
+        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" | "split-equal" => {
             update(app, action)
         }
         _ => {
@@ -603,8 +641,13 @@ fn update(app: &mut AppState, action: &str) {
                 }
             }
         }
-        "toggle-broot" => {
-            if let Err(message) = toggle_broot(app, &mut state) {
+        "toggle-broot" | "split-equal" => {
+            let result = if action == "split-equal" {
+                split_equal(app)
+            } else {
+                toggle_broot(app, &mut state)
+            };
+            if let Err(message) = result {
                 app.status_message = Some((message, std::time::Instant::now(), None));
             }
         }

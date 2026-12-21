@@ -596,10 +596,29 @@ pub fn remove_node(n: Node, path: &Vec<usize>) -> Node {
             }
             if new_children.len() == 1 { new_children.into_iter().next().unwrap() }
             else {
-                let sizes = survivor_sizes(&mut sizes, n, idx, new_children.len());
+                let mut sizes = survivor_sizes(&mut sizes, n, idx, new_children.len());
+                if kind == LayoutKind::Horizontal && new_children.len() < n {
+                    equalize_columns(&new_children, &mut sizes);
+                }
                 Node::Split { kind, sizes, children: new_children }
             }
         }
+    }
+}
+
+/// Share the available cells between panes that opted into equal widths.
+pub fn equalize_columns(children: &[Node], sizes: &mut [u16]) {
+    let mut columns: Vec<_> = children.iter().zip(sizes.iter_mut())
+        .filter_map(|(child, width)| match child {
+            Node::Leaf(pane) if pane.pane_options.get("@equal-width").is_some_and(|v| v == "on") => Some(width),
+            _ => None,
+        })
+        .collect();
+    let count = columns.len();
+    if count < 2 { return; }
+    let total: usize = columns.iter().map(|width| **width as usize).sum();
+    for (index, width) in columns.iter_mut().enumerate() {
+        **width = (total / count + usize::from(index < total % count)) as u16;
     }
 }
 
@@ -647,7 +666,10 @@ pub fn extract_node(root: Node, path: &[usize]) -> (Option<Node>, Option<Node>) 
                 } else if remaining.len() == 1 {
                     Some(remaining.into_iter().next().unwrap())
                 } else {
-                    let sizes = survivor_sizes(&mut sizes, n, idx, remaining.len());
+                    let mut sizes = survivor_sizes(&mut sizes, n, idx, remaining.len());
+                    if kind == LayoutKind::Horizontal {
+                        equalize_columns(&remaining, &mut sizes);
+                    }
                     Some(Node::Split { kind, sizes, children: remaining })
                 };
                 (tree, extracted)
@@ -1121,7 +1143,11 @@ pub fn prune_exited(
             for i in (0..kept.len()).rev() {
                 if kept[i].is_none() && new_sizes.len() > 1 { merge_freed_size(&mut new_sizes, i); }
             }
+            let removed = kept.len() != new_sizes.len();
             for c in kept.into_iter().flatten() { new_children.push(c); }
+            if removed && kind == LayoutKind::Horizontal {
+                equalize_columns(&new_children, &mut new_sizes);
+            }
             if new_children.is_empty() { (None, newly_dead) }
             else if new_children.len() == 1 { (Some(new_children.remove(0)), newly_dead) }
             else if new_sizes.len() == new_children.len() && new_sizes.iter().any(|&s| s > 0) {
