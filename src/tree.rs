@@ -302,7 +302,11 @@ pub fn split_leaf_tmux(root: &mut Node, path: &[usize], area: Rect, kind: Layout
 /// new cell joins it (its children are resized into the old share first);
 /// otherwise the root is wrapped in a new split. Returns the new leaf's path.
 pub fn split_full_tmux(root: &mut Node, area: Rect, kind: LayoutKind, new_leaf: Node, size: Option<(u16, bool)>, before: bool) -> Vec<usize> {
-    let area = tiled_area(area);
+    split_full_in_area(root, tiled_area(area), kind, new_leaf, size, before)
+}
+
+/// Split a subtree whose rectangle already excludes the window borders.
+pub(crate) fn split_full_in_area(root: &mut Node, area: Rect, kind: LayoutKind, new_leaf: Node, size: Option<(u16, bool)>, before: bool) -> Vec<usize> {
     normalize_sizes_to_cells(root, area);
     let is_h = matches!(kind, LayoutKind::Horizontal);
     let ss = if is_h { area.width } else { area.height };

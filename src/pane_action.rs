@@ -7,7 +7,10 @@ pub struct State {
     maximized: bool,
     height: Option<u16>,
     hidden: Option<usize>,
+    // A pane above the terminal and the path of their shared split.
+    dock: Option<(usize, Vec<usize>)>,
     sidebar: Option<Box<PaneNode>>,
+    sidebar_id: Option<usize>,
     width: Option<u16>,
     last_focus: Option<usize>,
     group: Vec<usize>,
@@ -252,32 +255,35 @@ fn resize(win: &mut Window, action: Action) {
     tree::normalize_window_sizes(win);
 }
 
-fn bottom(win: &Window) -> Option<(&PaneNode, u16)> {
-    let PaneNode::Split {
-        kind: LayoutKind::Vertical,
-        children,
-        sizes,
-    } = &win.root
-    else {
-        return None;
-    };
-    if children.len() < 2 {
-        return None;
+// A full-height sidebar can move the terminal split below the window root.
+fn bottom<'a>(win: &'a Window, group: &[usize]) -> Option<(&'a PaneNode, u16, Vec<usize>)> {
+    let path = group.iter().find_map(|&id| tree::find_path_by_id(&win.root, id))
+        .unwrap_or_default();
+    let mut node = &win.root;
+    let mut area = tree::tiled_area(win.area);
+    for depth in 0..=path.len() {
+        let PaneNode::Split { kind, children, sizes } = node else { return None };
+        let rects = tree::split_with_gaps(*kind == LayoutKind::Horizontal, sizes, area);
+        let index = path.get(depth).copied();
+        if *kind == LayoutKind::Vertical && children.len() > 1
+            && (path.is_empty() || index == Some(children.len() - 1))
+        {
+            return Some((children.last()?, rects.last()?.height, path[..depth].to_vec()));
+        }
+        node = children.get(index?)?;
+        area = *rects.get(index?)?;
     }
-    let area = tree::tiled_area(win.area);
-    Some((
-        children.last()?,
-        tree::split_with_gaps(false, sizes, area).last()?.height,
-    ))
+    None
 }
 
-fn restore_height(win: &mut Window, height: u16) {
+fn restore_height(win: &mut Window, group: &[usize], height: u16) {
+    let Some((_, _, path)) = bottom(win, group) else { return };
     tree::normalize_window_sizes(win);
-    if let PaneNode::Split {
+    if let Some(PaneNode::Split {
         kind: LayoutKind::Vertical,
         sizes,
         ..
-    } = &mut win.root
+    }) = tree::node_at_mut(&mut win.root, &path)
     {
         let Some((last, above)) = sizes.split_last_mut() else {
             return;
@@ -303,8 +309,8 @@ fn restore_height(win: &mut Window, height: u16) {
     }
 }
 
-// Both toggles restore the running PTYs in a full-width or full-height split.
-fn restore_window(app: &mut AppState, pos: usize, kind: LayoutKind, size: Option<u16>) {
+// Restore the running terminal group below its previous work area.
+fn restore_window(app: &mut AppState, pos: usize, state: &mut State) {
     let wi = app.active_idx;
     let parked = &app.windows[pos];
     if pos == wi
@@ -326,24 +332,38 @@ fn restore_window(app: &mut AppState, pos: usize, kind: LayoutKind, size: Option
     }
     let win = &mut app.windows[app.active_idx];
     win.pane_mru.extend(parked.pane_mru);
-    restore_split(win, kind, parked.root, parked.active_path, size);
+    state.group = tree::collect_pane_ids(&parked.root);
+    let parent = state.dock.take().and_then(|(id, path)| {
+        // The left columns may have changed while the terminal was hidden.
+        if state.sidebar_id.is_some() {
+            return None;
+        }
+        tree::find_path_by_id(&win.root, id)
+            .filter(|current| current.starts_with(&path))
+            .map(|_| path)
+    }).unwrap_or_default();
+    restore_split(win, parent, LayoutKind::Vertical, parked.root, parked.active_path, state.height);
 }
 
 fn restore_split(
     win: &mut Window,
+    mut path: Vec<usize>,
     kind: LayoutKind,
     node: PaneNode,
     active: Vec<usize>,
     size: Option<u16>,
 ) {
-    let mut path = tree::split_full_tmux(
-        &mut win.root,
-        win.area,
+    let area = tree::node_rect(&win.root, tree::tiled_area(win.area), &path)
+        .unwrap_or_else(|| tree::tiled_area(win.area));
+    let target = tree::node_at_mut(&mut win.root, &path).expect("validated dock path");
+    path.extend(tree::split_full_in_area(
+        target,
+        area,
         kind,
         node,
         size.map(|cells| (cells, false)),
         false,
-    );
+    ));
     path.extend(active);
     win.active_path = path;
     if let Some(pid) = tree::get_active_pane_id(&win.root, &win.active_path) {
@@ -408,8 +428,10 @@ fn split_equal(app: &mut AppState) -> Result<(), String> {
 fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
     let wi = app.active_idx;
     if let Some(node) = state.sidebar.take() {
+        state.sidebar_id = tree::get_active_pane_id(&node, &[]);
         restore_split(
             &mut app.windows[wi],
+            vec![],
             LayoutKind::Horizontal,
             *node,
             vec![],
@@ -447,6 +469,7 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
             return Err("Cannot detach broot".into());
         };
         state.sidebar = Some(Box::new(node));
+        state.sidebar_id = None;
         tree::remove_from_mru(&mut win.pane_mru, pane);
         win.active_path = focus
             .and_then(|id| tree::find_path_by_id(&win.root, id))
@@ -474,7 +497,47 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
         &[],
         placement,
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    let win = &app.windows[wi];
+    state.sidebar_id = tree::get_active_pane_id(&win.root, &win.active_path);
+    Ok(())
+}
+
+// Move the rightmost sidebar outside the row above the new terminal.
+// Keep the column widths and the active pane when the tree changes.
+fn extend_sidebar(win: &mut Window, state: &mut State) {
+    let Some(sidebar_id) = state.sidebar_id else { return };
+    let area = tree::tiled_area(win.area);
+    let PaneNode::Split { kind: LayoutKind::Vertical, children: rows, .. } = &mut win.root
+    else { return };
+    let [upper, terminal] = rows.as_mut_slice() else { return };
+    let PaneNode::Split { kind: LayoutKind::Horizontal, children, sizes } = upper
+    else { return };
+    if children.len() < 2 || sizes.len() != children.len()
+        || !matches!(children.last(), Some(PaneNode::Leaf(p)) if p.id == sidebar_id)
+    {
+        return;
+    }
+
+    state.group = tree::collect_pane_ids(terminal);
+    let width = tree::split_with_gaps(true, sizes, area).last().unwrap().width;
+    let sidebar = children.pop().unwrap();
+    sizes.pop();
+    if children.len() == 1 {
+        *upper = children.pop().unwrap();
+    }
+    let left = area.width.saturating_sub(width).saturating_sub(1);
+    let work = std::mem::replace(&mut win.root, PaneNode::Split {
+        kind: LayoutKind::Horizontal,
+        sizes: vec![left, width],
+        children: Vec::with_capacity(2),
+    });
+    if let PaneNode::Split { children, .. } = &mut win.root {
+        children.push(work);
+        children.push(sidebar);
+    }
+    // The active pane belongs to the terminal row.
+    win.active_path.insert(0, 0);
 }
 
 fn toggle(app: &mut AppState, state: &mut State) {
@@ -484,14 +547,14 @@ fn toggle(app: &mut AppState, state: &mut State) {
         .hidden
         .and_then(|id| app.windows.iter().position(|w| w.id == id))
     {
-        restore_window(app, pos, LayoutKind::Vertical, state.height);
+        restore_window(app, pos, state);
         if !app.windows.iter().any(|w| Some(w.id) == state.hidden) {
             state.hidden = None;
         }
         return;
     }
     state.hidden = None;
-    if bottom(win).is_none() {
+    let Some((_, _, path)) = bottom(win, &state.group) else {
         let placement = crate::pane::SplitPlacement {
             full: true,
             size: Some(state.height.map_or((33, true), |h| (h, false))),
@@ -509,13 +572,14 @@ fn toggle(app: &mut AppState, state: &mut State) {
             app.status_message = Some((e.to_string(), std::time::Instant::now(), None));
         }
         return;
-    }
+    };
     let win = &mut app.windows[wi];
     tree::normalize_window_sizes(win);
     let current = tree::get_active_pane_id(&win.root, &win.active_path);
+    let Some(split) = tree::node_at_mut(&mut win.root, &path) else { return };
     let PaneNode::Split {
         children, sizes, ..
-    } = &mut win.root
+    } = split
     else {
         return;
     };
@@ -526,8 +590,10 @@ fn toggle(app: &mut AppState, state: &mut State) {
     }
     tree::merge_freed_size(sizes, index);
     if children.len() == 1 {
-        win.root = children.pop().unwrap();
+        *split = children.pop().unwrap();
     }
+    state.dock = tree::get_active_pane_id(split, &tree::first_leaf_path(split))
+        .map(|id| (id, path));
     let ids = tree::collect_pane_ids(&root);
     let active_path = current
         .into_iter()
@@ -629,14 +695,14 @@ fn update(app: &mut AppState, action: &str) {
             state.maximized = action != "reset" && !state.maximized;
             if state.maximized {
                 if state.hidden.is_none() {
-                    state.height = bottom(win).map(|(_, h)| h).or(state.height);
+                    state.height = bottom(win, &state.group).map(|(_, h, _)| h).or(state.height);
                 }
                 resize(win, Action::Maximize);
             } else {
                 resize(win, Action::Reset);
                 if state.hidden.is_none() {
                     if let Some(h) = state.height {
-                        restore_height(win, h);
+                        restore_height(win, &state.group, h);
                     }
                 }
             }
@@ -652,7 +718,16 @@ fn update(app: &mut AppState, action: &str) {
             }
         }
         "toggle-terminal" => {
+            if state.sidebar.is_none() {
+                let win = &app.windows[app.active_idx];
+                state.sidebar_id = state.sidebar_id
+                    .filter(|&id| tree::find_path_by_id(&win.root, id).is_some())
+                    .or_else(|| browser_pane(app).map(|(_, id, _, _)| id));
+            }
             toggle(app, &mut state);
+            if state.hidden.is_none() {
+                extend_sidebar(&mut app.windows[app.active_idx], &mut state);
+            }
             if state.maximized && state.hidden.is_some() {
                 resize(&mut app.windows[app.active_idx], Action::Maximize);
             }
@@ -679,7 +754,7 @@ fn update(app: &mut AppState, action: &str) {
                     {
                         win.active_path = path;
                         if let Some(h) = state.height {
-                            restore_height(win, h);
+                            restore_height(win, &state.group, h);
                         }
                         changed = true;
                     }
@@ -694,14 +769,18 @@ fn update(app: &mut AppState, action: &str) {
     }
     let win = &app.windows[app.active_idx];
     state.last_focus = tree::get_active_pane_id(&win.root, &win.active_path);
-    state.group.clear();
-    if state.hidden.is_none() {
-        if let Some((node, h)) = bottom(win) {
-            state.group = tree::collect_pane_ids(node);
-            if !state.maximized || state.height.is_none() || action == "remember-height" {
-                state.height = Some(h);
-            }
+    let visible = if state.hidden.is_none() {
+        bottom(win, &state.group)
+    } else {
+        None
+    };
+    if let Some((node, h, _)) = visible {
+        state.group = tree::collect_pane_ids(node);
+        if !state.maximized || state.height.is_none() || action == "remember-height" {
+            state.height = Some(h);
         }
+    } else {
+        state.group.clear();
     }
     app.pane_actions.insert(id, state);
     if changed {
