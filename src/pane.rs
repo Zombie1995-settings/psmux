@@ -2406,7 +2406,14 @@ pub fn split_active_placed(app: &mut AppState, kind: LayoutKind, command: Option
     {
         let win = &app.windows[app.active_idx];
         if let Some(p) = crate::tree::active_pane(&win.root, &win.active_path) {
-            let (cur_rows, cur_cols) = (p.last_rows, p.last_cols);
+            // A full split uses the tiled window, even when the active pane is narrow.
+            let (cur_rows, cur_cols) = if placement.full {
+                let area = if win.area.is_empty() { app.last_window_area } else { win.area };
+                let tiled = crate::tree::tiled_area(area);
+                (tiled.height, tiled.width)
+            } else {
+                (p.last_rows, p.last_cols)
+            };
             match kind {
                 LayoutKind::Vertical => {
                     // Splitting vertically divides height; need room for 2 panes + 1 divider
