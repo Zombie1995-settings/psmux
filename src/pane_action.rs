@@ -707,6 +707,7 @@ pub fn panels_visible(app: &AppState, index: usize) -> bool {
 }
 
 pub fn run(app: &mut AppState, action: &str) {
+    if action.starts_with("tab-") { return crate::pane_tabs::run(app, action); }
     match action {
         "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" | "split-equal" | "hide-panels" => {
             update(app, action)

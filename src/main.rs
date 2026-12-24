@@ -41,6 +41,7 @@ mod extended_keys;
 mod layout;
 mod window_ops;
 mod pane_action;
+mod pane_tabs;
 mod util;
 mod format;
 mod strftime;

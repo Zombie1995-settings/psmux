@@ -310,6 +310,8 @@ pub struct WheelAuth {
 }
 
 pub struct Pane {
+    pub tabs: crate::pane_tabs::Tabs,
+    pub tab_number: usize,
     pub master: Box<dyn MasterPty>,
     pub writer: Box<dyn crate::pane::PaneInputSink>,
     pub child: Box<dyn portable_pty::Child>,

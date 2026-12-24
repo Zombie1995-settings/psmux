@@ -326,6 +326,8 @@ pub enum LayoutJson {
         /// falls back to substituting the title and index itself.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         border_label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tabs: Option<(usize, Vec<String>)>,
         /// Copy mode search match and mark highlights of the focused pane, as
         /// `[row, first col, last col, kind]` (`copy_mode::copy_highlights`).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -400,6 +402,8 @@ struct LeafWire {
     #[serde(default)]
     border_label: Option<String>,
     #[serde(default)]
+    tabs: Option<(usize, Vec<String>)>,
+    #[serde(default)]
     copy_hl: Vec<[u16; 4]>,
     #[serde(default)]
     images: Vec<ImageDescJson>,
@@ -442,7 +446,7 @@ impl From<LeafWire> for LayoutJson {
             content: w.content,
             rows_v2: w.rows_v2,
             title: w.title,
-            border_label: w.border_label,
+            border_label: w.border_label, tabs: w.tabs,
             copy_hl: w.copy_hl,
             images: w.images,
             clock: w.clock,
@@ -771,7 +775,7 @@ fn dump_layout_inner(app: &mut AppState, win_id_override: Option<usize>) -> io::
                             sel_end_row: None, sel_end_col: None,
                             sel_mode: None,
                             copy_cursor_row: None, copy_cursor_col: None,
-                            content: vec![], rows_v2: vec![], title: None, border_label: None, copy_hl: Vec::new(), images: vec![], clock: false,
+                            content: vec![], rows_v2: vec![], title: None, border_label: None, tabs: crate::pane_tabs::labels(p), copy_hl: Vec::new(), images: vec![], clock: false,
                         };
                     } else {
                         // Safety timeout expired without sentinel; unsquelch anyway.
@@ -796,7 +800,7 @@ fn dump_layout_inner(app: &mut AppState, win_id_override: Option<usize>) -> io::
                         sel_end_row: None, sel_end_col: None,
                         sel_mode: None,
                         copy_cursor_row: None, copy_cursor_col: None,
-                        content: vec![], rows_v2: vec![], title: None, border_label: None, copy_hl: Vec::new(), images: vec![], clock: false,
+                        content: vec![], rows_v2: vec![], title: None, border_label: None, tabs: crate::pane_tabs::labels(p), copy_hl: Vec::new(), images: vec![], clock: false,
                     };
                 };
                 let screen = parser.screen();
@@ -1001,7 +1005,7 @@ fn dump_layout_inner(app: &mut AppState, win_id_override: Option<usize>) -> io::
                     content: lines,
                     rows_v2,
                     title: if p.title.is_empty() { None } else { Some(p.title.clone()) },
-                    border_label: None,
+                    border_label: None, tabs: crate::pane_tabs::labels(p),
                     copy_hl: Vec::new(),
                     images: vec![],
                     clock: false,
@@ -1377,6 +1381,7 @@ pub fn dump_layout_json_fast(app: &mut AppState) -> io::Result<String> {
                         // A blank frame still carries its label, so the border
                         // never flashes the raw format while the pane is hidden.
                         push_border_label(labels, p.id, out);
+                crate::pane_tabs::write_json(p, out);
                         out.push('}');
                         return;
                     } else {
@@ -1827,6 +1832,7 @@ pub fn dump_layout_json_fast(app: &mut AppState) -> io::Result<String> {
                     out.push('"');
                 }
                 push_border_label(labels, p.id, out);
+                crate::pane_tabs::write_json(p, out);
                 // Search match and mark highlights, only on the focused copy
                 // mode pane and only when there are any (#694).
                 if is_active && in_copy && !hl.is_empty() {

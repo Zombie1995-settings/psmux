@@ -987,6 +987,10 @@ pub(crate) const DEFAULT_PANE_BORDER_FORMAT: &str = "#{pane_index} \"#{pane_titl
 /// Under `pane-border-type separate` `area` is the layout cell and the content
 /// is inside the pane's own box; a label then goes on the box's edge.
 pub(crate) fn pane_content_inner(area: Rect, border_status: &str, border_format: &str) -> Rect {
+    crate::pane_tabs::content(area, base_content_inner(area, border_status, border_format))
+}
+
+fn base_content_inner(area: Rect, border_status: &str, border_format: &str) -> Rect {
     if crate::tree::separate_borders() {
         return crate::tree::cell_content(area);
     }
@@ -2724,6 +2728,7 @@ pub fn render_layout_json(
             // into FRAME_SIXELS for the post-draw emit path (M6).
             images,
             border_label,
+            tabs,
             copy_hl,
             clock,
         } => {
@@ -2743,6 +2748,10 @@ pub fn render_layout_json(
             let has_border_label = border_status != "off"
                 && (!border_format.is_empty() || border_label.is_some())
                 && area.height > 1;
+            if let Some((selected, names)) = tabs {
+                let bar = base_content_inner(area, border_status, border_format);
+                crate::pane_tabs::draw(f, area, bar, *id, *selected, names);
+            }
             let inner = pane_content_inner(area, border_status, border_format);
             // ── Sixel: collect the visible part of each image for post-draw emit (#431) ──
             // Mirror FRAME_HYPERLINKS: push geometry+id during render, defer the
@@ -8438,6 +8447,17 @@ pub fn run_remote(terminal: &mut Terminal<crate::platform::PsmuxBackend>, input:
                                 }
                             }
                         }
+                        if let Some((id, index)) = crate::pane_tabs::hit(me.column, me.row) {
+                            if matches!(me.kind, MouseEventKind::Down(MouseButton::Left)) {
+                                if index != usize::MAX {
+                                    cmd_batch.push(format!("pane-action tab-select-{id}-{index}\n"));
+                                }
+                            }
+                            if !matches!(me.kind, MouseEventKind::Drag(_)) {
+                                _pending_evt = input.try_read()?;
+                                continue;
+                            }
+                        }
                         match me.kind {
                             MouseEventKind::Down(MouseButton::Left) => {
                                 // Status bar tab click. Every status row is
@@ -10366,6 +10386,7 @@ pub fn run_remote(terminal: &mut Terminal<crate::platform::PsmuxBackend>, input:
         }
         // Reset OSC 8 hyperlink runs collected during this frame's render (#361).
         frame_hyperlinks_clear();
+        crate::pane_tabs::clear();
         // Reset sixel image emits collected during this frame's render (#431).
         frame_sixels_clear();
         crate::sixel::draw::frame_sixel_hid_take();

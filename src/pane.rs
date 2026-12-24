@@ -1323,7 +1323,7 @@ pub fn create_window_with_env(pty_system: &dyn portable_pty::PtySystem, app: &mu
             let spare_cwd = wp.spawn_cwd.take();
             let epoch = std::time::Instant::now() - Duration::from_secs(2);
             let configured_shell = if app.default_shell.is_empty() { None } else { Some(app.default_shell.as_str()) };
-            let mut pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: rows, last_cols: cols, id: wp.pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(std::time::Instant::now()), start_command: String::new(), cwd_hint: None };
+            let mut pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: rows, last_cols: cols, id: wp.pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(std::time::Instant::now()), start_command: String::new(), cwd_hint: None };
             foreground_claimed(app, &pane, was_ready);
             // A warm-pool spare is only claimed for a DEFAULT-SHELL pane
             // (`command.is_none()` gates this whole branch), so its
@@ -1438,7 +1438,7 @@ pub fn create_window_with_env(pty_system: &dyn portable_pty::PtySystem, app: &mu
     conpty_preemptive_dsr_response(&mut *pty_writer);
     crate::pane::wire_resize_prime(&*pair.master, &*pty_writer);
     let epoch = std::time::Instant::now() - Duration::from_secs(2);
-    let pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw(command), cwd_hint: None };
+    let pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw(command), cwd_hint: None };
     if pane_id == app.next_pane_id {
         app.next_pane_id += 1;
     }
@@ -2064,7 +2064,7 @@ pub fn adopt_boot_pane(app: &mut AppState, wp: crate::types::WarmPane, boot: &Bo
     };
     let epoch = std::time::Instant::now() - Duration::from_secs(2);
     let pane_id = wp.pane_id;
-    let pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: wp.rows, last_cols: wp.cols, id: pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(wp.spawned_at), start_command, cwd_hint: None };
+    let pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: wp.rows, last_cols: wp.cols, id: pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(wp.spawned_at), start_command, cwd_hint: None };
     // Booted below normal if this server was a standby then; a claim that
     // came first already made it a session, so the pane is the user's now.
     foreground_shell(app, pane.child_pid);
@@ -2243,7 +2243,7 @@ pub fn create_window_raw(pty_system: &dyn portable_pty::PtySystem, app: &mut App
     crate::pane::wire_resize_prime(&*pair.master, &*pty_writer);
     let epoch = std::time::Instant::now() - Duration::from_secs(2);
     let raw_pane_id = app.next_pane_id;
-    let pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: raw_pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw_argv(raw_args), cwd_hint: None };
+    let pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: raw_pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw_argv(raw_args), cwd_hint: None };
     app.next_pane_id += 1;
     let win_name = std::path::Path::new(&raw_args[0]).file_stem().and_then(|s| s.to_str()).unwrap_or(&raw_args[0]).to_string();
     app.windows.push(Window { root: Node::Leaf(pane), active_path: vec![], name: win_name, id: app.next_win_id, area: crate::resize_window::new_window_area(app), window_size: None, window_options: Default::default(), activity_flag: false, bell_flag: false, silence_flag: false, last_output_time: std::time::Instant::now(), last_seen_version: 0, manual_rename: false, layout_index: 0, pane_mru: vec![raw_pane_id], zoom_saved: None, linked_from: None, floating: Vec::new(), floating_focus: None });
@@ -2553,7 +2553,7 @@ pub fn split_active_placed(app: &mut AppState, kind: LayoutKind, command: Option
             let spare_cwd = wp.spawn_cwd.take();
             let epoch = std::time::Instant::now() - Duration::from_secs(2);
             let new_pane_id = wp.pane_id;
-            let mut new_pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: rows, last_cols: cols, id: new_pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(std::time::Instant::now()), start_command: String::new(), cwd_hint: None };
+            let mut new_pane = Pane { master: wp.master, writer: wp.writer, child: wp.child, term: wp.term, last_rows: rows, last_cols: cols, id: new_pane_id, title: hostname_cached(), title_locked: false, child_pid: wp.child_pid, data_version: wp.data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape: wp.cursor_shape, bell_pending: wp.bell_pending, cpr_pending: wp.cpr_pending, color_query_pending: wp.color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring: wp.output_ring, spawned_at: Some(std::time::Instant::now()), start_command: String::new(), cwd_hint: None };
             foreground_claimed(app, &new_pane, was_ready);
             // Honour `-c <dir>`: silently re-home the transplanted warm shell,
             // in the dialect that shell speaks (#600), unless it was started in
@@ -2576,71 +2576,7 @@ pub fn split_active_placed(app: &mut AppState, kind: LayoutKind, command: Option
 
     // ── Normal path: cold-spawn a new ConPTY + shell ────────────────
     let split_pane_id = cold_id.unwrap_or(app.next_pane_id);
-    let pair = pty_system.openpty(size).map_err(|e| io::Error::new(io::ErrorKind::Other, format!("openpty error: {e}")))?;
-    // When no explicit command is given, use the configured default-shell.
-    // Expand format variables like #{pane_current_path} at spawn time (#111).
-    let expanded_shell = crate::format::expand_format(&app.default_shell, app);
-    let mut shell_cmd = if command.is_some() {
-        build_command_in(command, command_shell_for(&expanded_shell).as_deref(), app.env_shim, app.allow_predictions)
-    } else if !expanded_shell.is_empty() {
-        build_default_shell(&expanded_shell, app.env_shim, app.allow_predictions)
-    } else {
-        build_command(None, app.env_shim, app.allow_predictions)
-    };
-    // Override CWD if -c start_dir was specified. Route it through
-    // usable_start_dir so a UNC or since-deleted directory falls back to home
-    // instead of killing the pane shell at spawn time — see that function for
-    // why this belongs here rather than in each caller.
-    if let Some(dir) = start_dir {
-        if let Some(usable) = crate::util::usable_start_dir(dir) {
-            shell_cmd.cwd(usable);
-        }
-    }
-    set_tmux_env(&mut shell_cmd, split_pane_id, app.control_port, app.socket_name.as_deref(), &app.session_name, app.claude_code_fix_tty, app.claude_code_force_interactive);
-    set_host_colors_env(&mut shell_cmd, app.host_colors.as_ref());
-    apply_user_environment(&mut shell_cmd, &app.environment);
-    apply_env_removals(&mut shell_cmd, &app.env_scopes.child_removals(&app.environment));
-    // split-window -e KEY=VALUE (#489): pane-scoped env, applied last so it
-    // overrides the session environment, matching tmux.
-    for (k, v) in extra_env { shell_cmd.env(k, v); }
-    // The command's own `cd`/`env` run inside sh after all of that (#1077).
-    apply_launch_overrides(&mut shell_cmd, command);
-    let child = pair.slave.spawn_command(shell_cmd).map_err(|e| io::Error::new(io::ErrorKind::Other, format!("spawn shell error: {e}")))?;
-    // Close the slave handle immediately – see create_window() comment.
-    drop(pair.slave);
-    let mut parser = vt100::Parser::new(size.rows, size.cols, app.history_limit);
-    parser.screen_mut().set_allow_alternate_screen(app.allow_alternate_screen);
-    let term: Arc<Mutex<vt100::Parser>> = Arc::new(Mutex::new(parser));
-    let term_reader = term.clone();
-    let reader = pair.master.try_clone_reader().map_err(|e| io::Error::new(io::ErrorKind::Other, format!("clone reader error: {e}")))?;
-    let data_version = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
-    let dv_writer = data_version.clone();
-    let cursor_shape = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(CURSOR_SHAPE_UNSET));
-    let cs_writer = cursor_shape.clone();
-    let bell_pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let bell_writer = bell_pending.clone();
-    let cpr_pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let cpr_writer = cpr_pending.clone();
-    let color_query_pending = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
-    let cq_writer = color_query_pending.clone();
-    let output_ring = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::<u8>::new()));
-    let child_pid = crate::platform::mouse_inject::get_child_pid(&*child);
-    spawn_reader_thread(reader, term_reader, dv_writer, cs_writer, bell_writer, cpr_writer, cq_writer, output_ring.clone(), split_pane_id, child_pid);
-    // Queued like every other pane (78cebea missed this cold split path), so a
-    // paste or keys into a split that was given a command never write the
-    // pipe from the server thread.
-    let mut pty_writer = spawn_pane_write_queue(pair.master.take_writer()
-        .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("take writer error: {e}")))?);
-    conpty_preemptive_dsr_response(&mut *pty_writer);
-    crate::pane::wire_resize_prime(&*pair.master, &*pty_writer);
-    let epoch = std::time::Instant::now() - Duration::from_secs(2);
-    let new_pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: split_pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw(command), cwd_hint: None };
-    if split_pane_id == app.next_pane_id {
-        app.next_pane_id += 1;
-    }
-    if !warm_eligible {
-        hold_pool_for_cold_pane(app, &new_pane);
-    }
+    let new_pane = spawn_split_shell(app, pty_system, size, split_pane_id, command, start_dir, extra_env, warm_eligible)?;
     let new_leaf = Node::Leaf(new_pane);
     insert_split_leaf(app, kind, new_leaf, placement);
     let win = &mut app.windows[app.active_idx];
@@ -2669,6 +2605,7 @@ fn kill_pane_at_path(win: &mut Window, path: &Vec<usize>) {
     // second tree kill: three process snapshot walks per kill-pane.
     if last_pane {
         if let Some(p) = active_pane_mut(&mut win.root, path) {
+            p.tabs = Default::default();
             p.pane_options.insert("remain-on-exit".to_string(), "off".to_string());
             p.dead = false;
             crate::platform::process_kill::kill_process_tree(&mut p.child);
@@ -6186,3 +6123,81 @@ mod test_rehome_missing_dir_home;
 #[cfg(test)]
 #[path = "../tests-rs/test_wslenv_psmux_session.rs"]
 mod test_wslenv_psmux_session;
+
+pub(crate) fn spawn_tab(app: &mut AppState, rows: u16, cols: u16, dir: Option<&str>) -> io::Result<Pane> {
+    let id = cold_spawn_pane_id(app);
+    let size = PtySize { rows, cols, pixel_width: 0, pixel_height: 0 };
+    let cmd = app.builtin_text_options.get("default-command").cloned().unwrap_or_default();
+    spawn_split_shell(app, &*portable_pty::native_pty_system(), size, id, (!cmd.is_empty()).then_some(cmd.as_str()), dir, &[], false)
+}
+
+fn spawn_split_shell(app: &mut AppState, pty_system: &dyn portable_pty::PtySystem,
+    size: PtySize, split_pane_id: usize, command: Option<&str>, start_dir: Option<&str>,
+    extra_env: &[(String, String)], warm_eligible: bool) -> io::Result<Pane> {
+    let pair = pty_system.openpty(size).map_err(|e| io::Error::new(io::ErrorKind::Other, format!("openpty error: {e}")))?;
+    // When no explicit command is given, use the configured default-shell.
+    // Expand format variables like #{pane_current_path} at spawn time (#111).
+    let expanded_shell = crate::format::expand_format(&app.default_shell, app);
+    let mut shell_cmd = if command.is_some() {
+        build_command_in(command, command_shell_for(&expanded_shell).as_deref(), app.env_shim, app.allow_predictions)
+    } else if !expanded_shell.is_empty() {
+        build_default_shell(&expanded_shell, app.env_shim, app.allow_predictions)
+    } else {
+        build_command(None, app.env_shim, app.allow_predictions)
+    };
+    // Override CWD if -c start_dir was specified. Route it through
+    // usable_start_dir so a UNC or since-deleted directory falls back to home
+    // instead of killing the pane shell at spawn time — see that function for
+    // why this belongs here rather than in each caller.
+    if let Some(dir) = start_dir {
+        if let Some(usable) = crate::util::usable_start_dir(dir) {
+            shell_cmd.cwd(usable);
+        }
+    }
+    set_tmux_env(&mut shell_cmd, split_pane_id, app.control_port, app.socket_name.as_deref(), &app.session_name, app.claude_code_fix_tty, app.claude_code_force_interactive);
+    set_host_colors_env(&mut shell_cmd, app.host_colors.as_ref());
+    apply_user_environment(&mut shell_cmd, &app.environment);
+    apply_env_removals(&mut shell_cmd, &app.env_scopes.child_removals(&app.environment));
+    // split-window -e KEY=VALUE (#489): pane-scoped env, applied last so it
+    // overrides the session environment, matching tmux.
+    for (k, v) in extra_env { shell_cmd.env(k, v); }
+    // The command's own `cd`/`env` run inside sh after all of that (#1077).
+    apply_launch_overrides(&mut shell_cmd, command);
+    let child = pair.slave.spawn_command(shell_cmd).map_err(|e| io::Error::new(io::ErrorKind::Other, format!("spawn shell error: {e}")))?;
+    // Close the slave handle immediately – see create_window() comment.
+    drop(pair.slave);
+    let mut parser = vt100::Parser::new(size.rows, size.cols, app.history_limit);
+    parser.screen_mut().set_allow_alternate_screen(app.allow_alternate_screen);
+    let term: Arc<Mutex<vt100::Parser>> = Arc::new(Mutex::new(parser));
+    let term_reader = term.clone();
+    let reader = pair.master.try_clone_reader().map_err(|e| io::Error::new(io::ErrorKind::Other, format!("clone reader error: {e}")))?;
+    let data_version = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let dv_writer = data_version.clone();
+    let cursor_shape = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(CURSOR_SHAPE_UNSET));
+    let cs_writer = cursor_shape.clone();
+    let bell_pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let bell_writer = bell_pending.clone();
+    let cpr_pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cpr_writer = cpr_pending.clone();
+    let color_query_pending = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let cq_writer = color_query_pending.clone();
+    let output_ring = std::sync::Arc::new(std::sync::Mutex::new(std::collections::VecDeque::<u8>::new()));
+    let child_pid = crate::platform::mouse_inject::get_child_pid(&*child);
+    spawn_reader_thread(reader, term_reader, dv_writer, cs_writer, bell_writer, cpr_writer, cq_writer, output_ring.clone(), split_pane_id, child_pid);
+    // Queued like every other pane (78cebea missed this cold split path), so a
+    // paste or keys into a split that was given a command never write the
+    // pipe from the server thread.
+    let mut pty_writer = spawn_pane_write_queue(pair.master.take_writer()
+        .map_err(|e| io::Error::new(io::ErrorKind::Other, format!("take writer error: {e}")))?);
+    conpty_preemptive_dsr_response(&mut *pty_writer);
+    crate::pane::wire_resize_prime(&*pair.master, &*pty_writer);
+    let epoch = std::time::Instant::now() - Duration::from_secs(2);
+    let new_pane = Pane { master: pair.master, writer: pty_writer, child, term, last_rows: size.rows, last_cols: size.cols, id: split_pane_id, title: hostname_cached(), title_locked: false, child_pid, data_version, last_title_check: epoch, last_infer_title: epoch, dead: false, dead_info: None, last_text_input: None, last_special_key: None, vt_bridge_cache: None, vti_mode_cache: None, mouse_input_cache: None, win32_input_latched: false, input_off: false, scroll_fg_cache: None, mouse_proto_owner: None, wheel_auth: None, cursor_shape, bell_pending, cpr_pending, color_query_pending, copy_state: None, live_term: None, pane_style: None, tabs: Default::default(), tab_number: 1, pane_options: Default::default(), squelch_until: None, output_ring, spawned_at: Some(std::time::Instant::now()), start_command: start_command_raw(command), cwd_hint: None };
+    if split_pane_id == app.next_pane_id {
+        app.next_pane_id += 1;
+    }
+    if !warm_eligible {
+        hold_pool_for_cold_pane(app, &new_pane);
+    }
+    Ok(new_pane)
+}

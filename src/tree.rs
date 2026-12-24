@@ -847,7 +847,8 @@ pub fn resize_window_panes(app: &mut AppState, window_index: usize, area: Rect) 
                     // Size the pane to the slot the layout actually gave it
                     // (#644).  See `pane_inner_size` for why nothing is
                     // rounded up here.
-                    let (inner_height, inner_width) = pane_inner_size(*rect, border_rows);
+                    let (height, inner_width) = pane_inner_size(*rect, border_rows);
+                    let inner_height = height - u16::from(height > 1 && pane.tabs.visible());
 
                     if pane.last_rows != inner_height || pane.last_cols != inner_width {
                         let _ = pane.master.resize(portable_pty::PtySize {
@@ -1082,6 +1083,7 @@ pub fn prune_exited(
 ) -> (Option<Node>, usize) {
     match n {
         Node::Leaf(mut p) => {
+            crate::pane_tabs::reap(&mut p);
             if p.dead { return (Some(Node::Leaf(p)), 0); }
             match p.child.try_wait() {
                 Ok(Some(status)) => {
@@ -1727,6 +1729,7 @@ pub fn pane_index_in_window(node: &Node, path: &[usize]) -> Option<usize> {
 fn has_any_exited(node: &mut Node) -> bool {
     match node {
         Node::Leaf(p) => {
+            if p.tabs.visible() && crate::pane_tabs::exited(p) { return true; }
             if p.dead { return false; } // Already dead, handled
             matches!(p.child.try_wait(), Ok(Some(_)))
         }
@@ -1751,6 +1754,9 @@ pub fn reap_children(app: &mut AppState) -> io::Result<(bool, bool, bool)> {
         if !has_any_exited(&mut app.windows[i].root) {
             continue;
         }
+        let mut had_tabs = false;
+        crate::pane_style::each_pane(&app.windows[i].root, &mut |p| had_tabs |= p.tabs.visible());
+        any_pruned |= had_tabs;
         let leaves_before = count_panes(&app.windows[i].root);
         let active_pane_id = get_active_pane_id(&app.windows[i].root, &app.windows[i].active_path);
         // #648: remain-on-exit is a WINDOW option. The reaper used to read one
