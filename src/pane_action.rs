@@ -7,6 +7,9 @@ pub struct State {
     maximized: bool,
     height: Option<u16>,
     hidden: Option<Box<HiddenTerminal>>,
+    terminal_visible: bool,
+    // Remember the last project for each shell. Keep manual cd changes within a project.
+    terminal_projects: std::collections::HashMap<usize, String>,
     sidebar: Option<Box<PaneNode>>,
     sidebar_id: Option<usize>,
     width: Option<u16>,
@@ -395,8 +398,11 @@ fn split_equal(app: &mut AppState) -> Result<(), String> {
     Ok(())
 }
 
-fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
+fn toggle_broot(app: &mut AppState, state: &mut State, hide_only: bool) -> Result<(), String> {
     let wi = app.active_idx;
+    if hide_only && state.sidebar.is_some() {
+        return Ok(());
+    }
     if let Some(node) = state.sidebar.take() {
         state.sidebar_id = tree::get_active_pane_id(&node, &[]);
         restore_split(
@@ -408,7 +414,14 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
         );
         return Ok(());
     }
-    if let Some((_, pane, width, path)) = browser_pane(app) {
+    let win = &app.windows[wi];
+    let tracked = state.sidebar_id.and_then(|id| {
+        let path = tree::find_path_by_id(&win.root, id)?;
+        let rect = tree::node_rect(&win.root, tree::tiled_area(win.area), &path)?;
+        Some((rect.right(), id, rect.width, path))
+    });
+    let browser = if hide_only { tracked } else { tracked.or_else(|| browser_pane(app)) };
+    if let Some((_, pane, width, path)) = browser {
         let win = &app.windows[wi];
         if matches!(win.root, PaneNode::Leaf(_)) {
             return Ok(());
@@ -444,6 +457,9 @@ fn toggle_broot(app: &mut AppState, state: &mut State) -> Result<(), String> {
             .and_then(|id| tree::find_path_by_id(&win.root, id))
             .unwrap_or_else(|| tree::first_leaf_path(&win.root));
         state.width = Some(width);
+        return Ok(());
+    }
+    if hide_only {
         return Ok(());
     }
     let command = crate::format::expand_format("#{@broot-command}", app);
@@ -503,10 +519,85 @@ fn extend_sidebar(win: &mut Window, state: &mut State) {
         .and_then(|pid| tree::find_path_by_id(&win.root, pid))
         .unwrap_or_else(|| tree::first_leaf_path(&win.root));
 }
+// Only send input to an empty, standard cmd prompt.
+fn change_project(pane: &mut crate::types::Pane, dir: &str) -> bool {
+    use crate::platform::{process_info, process_kill};
+    use std::io::Write;
+
+    let Some(pid) = pane.child_pid else { return false };
+    if pane.dead || pane.copy_state.is_some()
+        || !process_info::get_process_name(pid).is_some_and(|s| s.eq_ignore_ascii_case("cmd"))
+    {
+        return false;
+    }
+    let Some(cwd) = process_info::get_process_cwd(pid) else { return false };
+    if std::path::Path::new(&cwd) == std::path::Path::new(dir) {
+        return true;
+    }
+    // Cmd expands percent variables and can expand exclamation marks inside quotes.
+    if dir.contains(['%', '!', '"', '\r', '\n']) || !process_kill::descendant_pids(pid).is_empty() {
+        return false;
+    }
+    let Ok(parser) = pane.term.try_lock() else { return false };
+    let screen = parser.screen();
+    if screen.alternate_screen() || screen.scrollback() != 0 {
+        return false;
+    }
+    let (row, col) = screen.cursor_position();
+    let cols = screen.size().1;
+    let mut first = row;
+    while first > 0 && screen.row_wrapped(first - 1) {
+        first -= 1;
+    }
+    let mut prompt = String::new();
+    for r in first..=row {
+        for c in 0..if r == row { col } else { cols } {
+            let Some(cell) = screen.cell(r, c) else { return false };
+            if !cell.is_wide_continuation() {
+                if cell.contents().is_empty() {
+                    prompt.push(' ');
+                } else {
+                    prompt.push_str(cell.contents());
+                }
+            }
+        }
+    }
+    if !prompt.eq_ignore_ascii_case(&format!("{cwd}>"))
+        || screen.row_wrapped(row)
+        || (col..cols).any(|c| screen.cell(row, c).is_some_and(|cell| !cell.contents().trim().is_empty()))
+    {
+        return false;
+    }
+    drop(parser);
+    pane.writer.write_all(format!("cd /d \"{dir}\"\r").as_bytes()).is_ok()
+        && pane.writer.flush().is_ok()
+}
+
+fn sync_project(node: &mut PaneNode, dir: &str, state: &mut State) {
+    match node {
+        PaneNode::Split { children, .. } => {
+            for child in children {
+                sync_project(child, dir, state);
+            }
+        }
+        PaneNode::Leaf(pane) => {
+            if state.terminal_projects.get(&pane.id).map(String::as_str) != Some(dir)
+                && change_project(pane, dir)
+            {
+                state.terminal_projects.insert(pane.id, dir.to_owned());
+            }
+        }
+    }
+}
+
 fn toggle(app: &mut AppState, state: &mut State) {
     let wi = app.active_idx;
     let win = &app.windows[wi];
-    if let Some(terminal) = state.hidden.take() {
+    let project = crate::pane::editor_dir(win).map(str::to_owned);
+    if let Some(mut terminal) = state.hidden.take() {
+        if let Some(dir) = &project {
+            sync_project(&mut terminal.root, dir, state);
+        }
         restore_terminal(&mut app.windows[wi], *terminal, state);
         return;
     }
@@ -516,16 +607,24 @@ fn toggle(app: &mut AppState, state: &mut State) {
             size: Some(state.height.map_or((33, true), |h| (h, false))),
             ..Default::default()
         };
+        // An explicit environment starts a fresh shell in the directory without typing a command.
+        let env = project.iter().map(|dir| ("PSMUX_INITIAL_EDITOR_DIR".to_owned(), dir.clone()))
+            .collect::<Vec<_>>();
         if let Err(e) = crate::pane::split_active_placed(
             app,
             LayoutKind::Vertical,
             None,
             None,
-            None,
-            &[],
+            project.as_deref(),
+            &env,
             placement,
         ) {
             app.status_message = Some((e.to_string(), std::time::Instant::now(), None));
+        } else if let Some(dir) = project {
+            let win = &app.windows[wi];
+            if let Some(id) = tree::get_active_pane_id(&win.root, &win.active_path) {
+                state.terminal_projects.insert(id, dir);
+            }
         }
         return;
     };
@@ -553,6 +652,7 @@ fn hide_terminal(app: &mut AppState, state: &mut State, path: &[usize]) {
         *split = children.pop().unwrap();
     }
     let ids = tree::collect_pane_ids(&root);
+    state.terminal_projects.retain(|id, _| ids.contains(id));
     let active_path = current
         .into_iter()
         .chain(win.pane_mru.iter().copied())
@@ -588,9 +688,27 @@ pub fn on_event(app: &mut AppState, event: &str) {
     update(app, action);
 }
 
+fn terminal_path(win: &Window, state: &State) -> Option<Vec<usize>> {
+    if !state.terminal_visible || state.hidden.is_some() {
+        return None;
+    }
+    let (node, _, path) = bottom(win, &state.group)?;
+    state.group.iter().any(|&id| tree::find_path_by_id(node, id).is_some()).then_some(path)
+}
+
+pub fn panels_visible(app: &AppState, index: usize) -> bool {
+    let Some(win) = app.windows.get(index) else { return false };
+    let Some(state) = app.pane_actions.get(&win.id) else { return false };
+    if win.zoom_saved.is_some() || win.floating_focus.is_some() || win.linked_from.is_some() {
+        return false;
+    }
+    terminal_path(win, state).is_some() || state.sidebar_id
+        .is_some_and(|id| !matches!(win.root, PaneNode::Leaf(_)) && tree::find_path_by_id(&win.root, id).is_some())
+}
+
 pub fn run(app: &mut AppState, action: &str) {
     match action {
-        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" | "split-equal" => {
+        "grow" | "shrink" | "reset" | "toggle-maximize" | "toggle-terminal" | "toggle-broot" | "split-equal" | "hide-panels" => {
             update(app, action)
         }
         _ => {
@@ -642,10 +760,21 @@ fn update(app: &mut AppState, action: &str) {
             let result = if action == "split-equal" {
                 split_equal(app)
             } else {
-                toggle_broot(app, &mut state)
+                toggle_broot(app, &mut state, false)
             };
             if let Err(message) = result {
                 app.status_message = Some((message, std::time::Instant::now(), None));
+            }
+        }
+        "hide-panels" => {
+            if let Some(path) = terminal_path(win, &state) {
+                hide_terminal(app, &mut state, &path);
+            }
+            if let Err(message) = toggle_broot(app, &mut state, true) {
+                app.status_message = Some((message, std::time::Instant::now(), None));
+            }
+            if state.maximized {
+                resize(&mut app.windows[app.active_idx], Action::Maximize);
             }
         }
         "toggle-terminal" => {
@@ -706,11 +835,14 @@ fn update(app: &mut AppState, action: &str) {
         None
     };
     if let Some((node, h, _)) = visible {
+        state.terminal_visible = action == "toggle-terminal" || (state.terminal_visible
+            && state.group.iter().any(|&id| tree::find_path_by_id(node, id).is_some()));
         state.group = tree::collect_pane_ids(node);
         if !state.maximized || state.height.is_none() || action == "remember-height" {
             state.height = Some(h);
         }
     } else {
+        state.terminal_visible = false;
         state.group.clear();
     }
     app.pane_actions.insert(id, state);

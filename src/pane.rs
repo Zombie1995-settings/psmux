@@ -2387,8 +2387,21 @@ pub fn split_active_with_env(app: &mut AppState, kind: LayoutKind, command: Opti
     split_active_placed(app, kind, command, pty_system_ref, start_dir, extra_env, SplitPlacement::default())
 }
 
+pub(crate) fn editor_dir(win: &Window) -> Option<&str> {
+    let dir = win.window_options.get("@editor-dir")?;
+    let path = std::path::Path::new(dir);
+    (path.is_absolute() && !dir.chars().any(char::is_control) && path.is_dir())
+        .then_some(dir.as_str())
+}
+
 /// `split_active_with_env` with split-window's `-l` and `-b`.
 pub fn split_active_placed(app: &mut AppState, kind: LayoutKind, command: Option<&str>, pty_system_ref: Option<&dyn portable_pty::PtySystem>, start_dir: Option<&str>, extra_env: &[(String, String)], placement: SplitPlacement) -> io::Result<()> {
+    // An explicit split directory takes priority over the window's project.
+    let project = match start_dir {
+        Some(_) => None,
+        None => editor_dir(&app.windows[app.active_idx]).map(str::to_owned),
+    };
+    let start_dir = start_dir.or(project.as_deref());
     // A caller's PATH that the pane inherits anyway changes nothing (#829):
     // drop it so the warm pool below stays usable.
     let extra_env_kept = client_path_override(extra_env, inherited_path(app).as_deref());
@@ -2479,7 +2492,9 @@ pub fn split_active_placed(app: &mut AppState, kind: LayoutKind, command: Option
     // instead; a static custom default-shell is safe to transplant.
     // A warm pane's shell is already running, so `-e` vars can no longer be
     // injected into its environment — bypass the transplant when -e is used.
-    let warm_eligible = command.is_none() && extra_env.is_empty() && !default_shell_needs_fresh_eval(&app.default_shell);
+    // Start project shells in their directory without sending input to a running shell.
+    let warm_eligible = project.is_none() && command.is_none() && extra_env.is_empty()
+        && !default_shell_needs_fresh_eval(&app.default_shell);
     // A ready spare if there is one, else the oldest warming spare, else
     // nothing and a cold spawn below. See `WarmPool::claim`.
     let (mut claimed, mut was_ready) = if warm_eligible { app.warm_pane.claim() } else { (None, false) };
